@@ -20,6 +20,7 @@ execute_process(
 
 find_package(nanobind CONFIG REQUIRED)
 find_package(Eigen3 REQUIRED NO_MODULE)
+find_package(nlohmann_json CONFIG REQUIRED)
 # find_package(OpenMP REQUIRED)
 
 # --- tsl-robin-map (header-only, may lack CMake config in conda) ---
@@ -65,7 +66,7 @@ nanobind_add_module(
 # target_link_libraries(_impl PRIVATE 
 #     Eigen3::Eigen
 # )
-target_link_libraries(_impl PRIVATE Eigen3::Eigen tsl::robin_map)
+target_link_libraries(_impl PRIVATE Eigen3::Eigen nlohmann_json::nlohmann_json tsl::robin_map)
 # Install the compiled library into the Python package directory
 # install(TARGETS _impl LIBRARY DESTINATION ${SKBUILD_PROJECT_NAME})
 

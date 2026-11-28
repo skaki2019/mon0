@@ -27,29 +27,28 @@ public:
     // ------------------------------------------------------------------------
     
     // Build transition matrices for orders 1..max_order, all sharing the dataset
-    MultiOrderNetwork(nb::ref<CSRDataset> dataset, int max_order)
+    MultiOrderNetwork(nb::ref<CSRDataset> dataset)
                     //   ,const std::string& base_config = "uniform")
         : dataset_(dataset),
-          max_order_(max_order),
           matrix0_(new TransitionMatrix0(dataset_)) {
         if (!dataset_) {
             throw std::invalid_argument("dataset must not be null");
         }
-        if (max_order < 1) {
-            throw std::invalid_argument("max_order must be >= 1");
-        }
+        // if (max_order < 1) {
+        //     throw std::invalid_argument("max_order must be >= 1");
+        // }
         num_nodes_ = dataset_->num_nodes();
-        matrices_.reserve(max_order);
-        for (int k = 1; k <= max_order; ++k) {
-            // Each order gets its own TransitionMatrix, sharing the dataset
-            matrices_.emplace_back(new TransitionMatrix(dataset_, k));
-        }
+        // matrices_.reserve(max_order);
+        // for (int k = 1; k <= max_order; ++k) {
+        //     // Each order gets its own TransitionMatrix, sharing the dataset
+        //     matrices_.emplace_back(new TransitionMatrix(dataset_, k));
+        // }
         // nodes_counts_.resize(num_nodes_);
         // nodes_log_prob_.resize(num_nodes_);
         // std::fill(nodes_counts_.begin(), nodes_counts_.end(), 0);
         // std::fill(nodes_log_prob_.begin(), nodes_log_prob_.end(), 0.0);
-        bayesian_sc.resize(max_order_+1);
-        std::fill(bayesian_sc.begin(), bayesian_sc.end(), 0.0);
+        // bayesian_sc.resize(max_order_+1);
+        // std::fill(bayesian_sc.begin(), bayesian_sc.end(), 0.0);
     }
 
     // ------------------------------------------------------------------------
@@ -67,6 +66,13 @@ public:
         return matrices_[order - 1];
     }
 
+    size_t count_once(size_t, size_t);
+    double compute_score();
+    double sweep();
+    int current_order();
+    double score();
+    void clear_all();
+    
     void build_matrix(size_t path_size);
     void compute_probability();
     void build_matrix_uptoK(size_t k, size_t path_size);
@@ -74,7 +80,7 @@ public:
     void matrix_clear_uptoK(size_t k);
     void matrix_show_stats(size_t k);
 
-    double compute_loglikelihood(size_t, size_t);
+    double compute_loglikelihood(size_t);
     // double compute_bayesian(size_t);
     // ------------------------------------------------------------------------
     // Interfaces (declarations only — implementations to be provided later)
@@ -117,8 +123,8 @@ public:
     nb::ref<TransitionMatrix0> matrix0_;
     std::vector<nb::ref<TransitionMatrix>> matrices_;  // index = order-1
     size_t max_order_;
-    std::vector<uint64_t> nodes_counts_;
-    std::vector<double> nodes_log_prob_;
+    // std::vector<uint64_t> nodes_counts_;
+    // std::vector<double> nodes_log_prob_;
     std::vector<double> dof, dof_acc;
     std::vector<double> bayesian_sc;
 };

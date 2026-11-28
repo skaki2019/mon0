@@ -48,7 +48,7 @@ NB_MODULE(_impl, m) {
           [](CSRDataset *o, PyObject *po) noexcept { o->set_self_py(po); }))
       // Constructors
       .def(nb::init<const std::vector<std::vector<int>> &, int, int>(),
-           nb::arg("edge_list"), nb::arg("n_nodes"), nb::arg("delta"),
+           nb::arg("edge_list"), nb::arg("n_nodes"), nb::arg("delta")=1,
            "Construct from list of [u, v, t] edges")
       // Accessors
       .def("num_nodes", &CSRDataset::num_nodes)
@@ -69,6 +69,8 @@ NB_MODULE(_impl, m) {
           [](TransitionMatrix0 *o, PyObject *po) noexcept { o->set_self_py(po); }))
       .def(nb::init<nb::ref<CSRDataset>>())
       .def("build_matrix", &TransitionMatrix0::build_matrix)
+      .def_prop_ro("nodes_counts",
+                    [](const TransitionMatrix0& self) {return self.nodes_counts_;})
       .def_prop_ro("bayesian_sc",
                    [](const TransitionMatrix0 &self) { return self.bayesian_sc_; })
       .def_prop_ro("log_prob",
@@ -82,25 +84,36 @@ NB_MODULE(_impl, m) {
       .def(nb::init<nb::ref<CSRDataset>, const int>())
       .def("build_matrix", &TransitionMatrix::build_matrix)
       .def("compute_transition_probability",
-           &TransitionMatrix::compute_transition_probability, nb::arg("ord"))
+           &TransitionMatrix::compute_transition_probability)
       .def("save_tmat_binary", &TransitionMatrix::save_tmat_binary, nb::arg("path"))
       .def("load_tmat_binary", &TransitionMatrix::load_tmat_binary,
-                  nb::arg("path"));
+                  nb::arg("path"))
+      .def("get_transition_counts",&TransitionMatrix::get_transition_counts)
+      .def("get_transition_probs",&TransitionMatrix::get_transition_probs)
+      .def("get_table", &TransitionMatrix::get_table, nb::arg("max_element")=10);
 
   nb::class_<MultiOrderNetwork>(
       m, "MultiOrderNetwork",
       nb::intrusive_ptr<MultiOrderNetwork>(
           [](MultiOrderNetwork *o, PyObject *po) noexcept { o->set_self_py(po); }))
-      .def(nb::init<nb::ref<CSRDataset>, int>())
+      .def(nb::init<nb::ref<CSRDataset>>())
       // Acessors
       .def("dataset", &MultiOrderNetwork::dataset)
       .def("max_order", &MultiOrderNetwork::max_order)
       .def("num_order", &MultiOrderNetwork::num_orders)
       .def("get_matrix", &MultiOrderNetwork::get_matrix)
+      .def("count_once", &MultiOrderNetwork::count_once)
+      .def("compute_score", &MultiOrderNetwork::compute_score)
+      .def("sweep", &MultiOrderNetwork::sweep)
+      .def("current_order", &MultiOrderNetwork::current_order)
+      .def("score", &MultiOrderNetwork::score)
+      .def("clear_all", &MultiOrderNetwork::clear_all)
       .def("build_matrix", &MultiOrderNetwork::build_matrix)
       .def("compute_probability", &MultiOrderNetwork::compute_probability)
       .def("compute_loglikelihood", &MultiOrderNetwork::compute_loglikelihood)
       .def("compute_dof", &MultiOrderNetwork::degrees_of_freedom)
+      .def_prop_ro("bayesian_sc",
+                    [](const MultiOrderNetwork &self) { return self.bayesian_sc; })
       .def_prop_ro("transition_matrices",
                    [](const MultiOrderNetwork &self) { return self.matrices_; })
       .def_prop_ro("matrix0",

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "crs_dataset.hpp"
+#include "utilities.hpp"
 
 #include <nanobind/intrusive/counter.h>
 #include <nanobind/intrusive/ref.h>
@@ -49,10 +50,16 @@ public:
       bayesian_sc_(0.0) {
   }
 
-  void build_matrix();
+  void clear();
+  void build_matrix0();
+  void build_matrix(size_t);
+  void counts(const std::vector<Frame>&);
+  double loglikelihood(const std::vector<Frame>&) const;
+  double compute_logprob();
+  double compute_bayesian_sc();
   nb::ref<CSRDataset> dataset_;
   int n_nodes_;
-  std::vector<int> nodes_counts_;
+  std::vector<size_t> nodes_counts_;
   std::vector<double> nodes_log_prob_;
   bool counted_, prob_computed_;
   double bayesian_sc_;
@@ -85,11 +92,18 @@ public:
   void counts(uint64_t packed_path);
   void counts(uint64_t packed_path, size_t offset);
   void counts_path(uint64_t, size_t);
+  void counts_n(uint64_t packed_path, size_t n);
+  
+  void counts(std::vector<Frame>& v, size_t offset);
+  void counts_path(std::vector<Frame>&);
+
+  double loglikelihood(const std::vector<Frame>& v, size_t offset=0) const;
+  double loglikelihood_path(const std::vector<Frame>& v) const;
   double log_probability(uint64_t hnode) const;
   double log_probability(uint64_t hnode, size_t offset) const;
 
   void build_matrix(size_t);
-  double compute_transition_probability(size_t);
+  double compute_transition_probability();
 
   static constexpr uint32_t TMAT_MAGIC = 0x544D4154; // "TMAT"
   static constexpr uint32_t TMAT_VERSION = 1;
@@ -99,10 +113,12 @@ public:
   bool load_tmat_binary(const std::string &path);
 
   std::vector<std::pair<std::vector<int>, uint64_t>>
-  get_transition_counts(const tsl::robin_map<uint64_t, CountProb> &table, size_t key_len);
+  get_transition_counts();
 
   std::vector<std::pair<std::vector<int>, double>>
-  get_transition_probs(const tsl::robin_map<uint64_t, CountProb> &table, size_t key_len);
+  get_transition_probs();
+  std::vector<std::pair<std::vector<int>, std::pair<uint64_t, double>>>
+get_table(size_t max_element=10);
 
 
   nb::ref<CSRDataset> dataset_;

@@ -54,8 +54,56 @@ void TransitionGraph::build_graph(nb::ref<TransitionMatrix> tm) {
   }
 }
 
+void TransitionMatrix0::clear() {
+  std::fill(nodes_counts_.begin(), nodes_counts_.end(), 0);
+  std::fill(nodes_log_prob_.begin(), nodes_log_prob_.end(), 0.0);
+}
+void TransitionMatrix0::counts(const std::vector<Frame>& v){
+  ++(nodes_counts_[v[0].u]);
+}
 
-void TransitionMatrix0::build_matrix() {
+double TransitionMatrix0::compute_logprob(){
+  uint64_t total = std::accumulate(nodes_counts_.begin(), nodes_counts_.end(), 0);
+  double log_ml = 0.0;
+  double inv_total = 1.0 / static_cast<double>(total);
+  for (size_t i=0; i<nodes_counts_.size(); ++i) {
+    if (nodes_counts_[i] > 0) {
+      nodes_log_prob_[i] = std::log(static_cast<double>(nodes_counts_[i])*inv_total);
+      log_ml += std::lgamma(static_cast<double>(nodes_counts_[i] + 1)) 
+            + std::lgamma(static_cast<double>(n_nodes_)) 
+            - std::lgamma(static_cast<double>(total + n_nodes_));
+    }
+  }
+  bayesian_sc_ = log_ml;
+  prob_computed_ = true;
+  return log_ml;
+}
+
+double TransitionMatrix0::loglikelihood(const std::vector<Frame>& v) const {
+  return nodes_log_prob_[v[0].u];
+}
+
+double TransitionMatrix0::compute_bayesian_sc(){
+  uint64_t total = std::accumulate(nodes_counts_.begin(), nodes_counts_.end(), 0);
+
+  double inv_total = 1.0 / static_cast<double>(total);
+  double log_ml = 0.0;
+  for (size_t i=0; i<nodes_counts_.size(); ++i) {
+    if (nodes_counts_[i] > 0) {
+      nodes_log_prob_[i] = std::log(static_cast<double>(nodes_counts_[i]) * inv_total);
+      log_ml += std::lgamma(static_cast<double>(nodes_counts_[i] + 1)) 
+            + std::lgamma(static_cast<double>(n_nodes_)) 
+            - std::lgamma(static_cast<double>(total + n_nodes_));
+    }
+  }
+  bayesian_sc_ = log_ml;
+  counted_ = true;
+  prob_computed_ = true;
+  return log_ml;
+}
+
+
+void TransitionMatrix0::build_matrix0() {
   uint64_t total = dataset_->ptr_[n_nodes_];
   std::vector<int> nodes_count(dataset_->ptr_.size());
   std::adjacent_difference(dataset_->ptr_.begin(), dataset_->ptr_.end(), nodes_count.begin());
@@ -75,11 +123,91 @@ void TransitionMatrix0::build_matrix() {
   prob_computed_ = true;
 }
 
+void TransitionMatrix0::build_matrix(size_t path_size) {
+  if (counted_) {
+    return;
+  }
+
+  std::vector<Frame> stack;
+  stack.reserve(path_size);
+  std::vector<std::pair<int, int>> path;
+  path.reserve(path_size);
+
+  int u, v, t;
+  size_t idx0, idx1, idx;
+  std::vector<int>::iterator it0, it1, it;
+  const size_t PSTACKLISTSIZE = 1024;
+  int ic = 0;
+  uint64_t packed_stack;
+
+  for (size_t k = 0; k < dataset_->n_edges_; ++k) {
+    stack.clear();
+    u = dataset_->src_[k];
+    v = dataset_->dst_[k];
+    t = dataset_->T_[k];
+    stack.push_back({u, t, k + 1, k});
+
+  DOWN:
+    while (stack.size() < path_size) { // the depth is less than path_size
+      Frame &f = stack.back();
+      if (f.idx >= f.idx1) { // current node has no more child
+        // goto BACKTRACK;
+        break;
+      } else { // Otherwise, go one step deeper
+        v = dataset_->dst_[f.idx];
+        auto lb_idx = dataset_->lb_[f.idx];
+        auto ub_idx = dataset_->ub_[f.idx];
+        if (lb_idx >= ub_idx) { // v is a leaf
+          stack.push_back({v, f.t + 1, static_cast<size_t>(ub_idx),
+                           static_cast<size_t>(lb_idx)});
+        } else {
+          stack.push_back({v, dataset_->T_[lb_idx], static_cast<size_t>(ub_idx),
+                           static_cast<size_t>(lb_idx)});
+        }
+      }
+    }
+
+  ++nodes_counts_[stack[0].u];
+
+  BACKTRACK:
+    stack.pop_back();
+    while (stack.size() > 0) {
+      Frame &f = stack.back();
+      if (++f.idx < f.idx1) { // Next node available
+        goto DOWN;
+      } else {
+        stack.pop_back();
+      }
+    }
+  }
+
+  counted_ = true;
+  size_t total = std::accumulate(nodes_counts_.begin(), nodes_counts_.end(), 0);
+  double inv_total = 1.0 / static_cast<double>(total);
+  double log_ml = 0.0;
+  for (size_t i=0; i<n_nodes_; ++i) {
+    if (nodes_counts_[i] > 0) {
+      nodes_log_prob_[i] = log(static_cast<double>(nodes_counts_[i]) * inv_total);
+      log_ml += std::lgamma(static_cast<double>(nodes_counts_[i] + 1)) 
+            + std::lgamma(static_cast<double>(n_nodes_)) 
+            - std::lgamma(static_cast<double>(total + n_nodes_));
+    }
+  }
+  bayesian_sc_ = log_ml;
+  counted_ = true;
+  prob_computed_ = true;
+}
 void TransitionMatrix::counts(uint64_t packed_path) {
   uint64_t key = packed_path & transition_mask_;
   auto [it, inserted] = hash_matrix_.try_emplace(key, CountProb{});
   ++(it.value().count);
 }
+
+void TransitionMatrix::counts_n(uint64_t packed_path, size_t n) {
+  uint64_t key = packed_path & transition_mask_;
+  auto [it, inserted] = hash_matrix_.try_emplace(key, CountProb{});
+  it.value().count += n;
+} 
 
 void TransitionMatrix::counts(uint64_t packed_path, size_t offset) {
   uint64_t key = (packed_path << 8*offset) & transition_mask_;
@@ -91,6 +219,72 @@ void TransitionMatrix::counts_path(uint64_t packed_path, size_t path_size) {
   for (size_t j = 0; j < path_size-ord_; ++j) {
     counts(packed_path, j);
   }
+}
+
+void TransitionMatrix::counts(std::vector<Frame>& v, size_t offset=0){
+  uint64_t key = 0ULL;
+  for (size_t i=0; i<=ord_; ++i) {
+    int shift = (8 - 1 - i) * 8;
+    key |= uint64_t(v[i+offset].u) << shift;
+  }
+  auto [it, inserted] = hash_matrix_.try_emplace(key, CountProb{});
+  ++(it.value().count);
+}
+void TransitionMatrix::counts_path(std::vector<Frame>& v){
+  uint64_t key = 0ULL;
+  for (size_t i=0; i<=ord_; ++i) {
+    int shift = (8 - 1 - i) * 8;
+    key |= uint64_t(v[i].u) << shift;
+  }
+  auto [it1, inserted1] = hash_matrix_.try_emplace(key, CountProb{});
+  ++(it1.value().count);
+
+  int shift = (8 - 1 - ord_) * 8;
+  for (size_t j=ord_+1; j<v.size(); ++j) {
+    key <<= 8;
+    key |= uint64_t(v[j].u) << shift;
+  }
+  auto [it2, inserted2] = hash_matrix_.try_emplace(key, CountProb{});
+  ++(it2.value().count);
+}
+
+double TransitionMatrix::loglikelihood(const std::vector<Frame>& v, size_t offset) const{
+  uint64_t key = 0ULL;
+  for (size_t i=0; i<=ord_; ++i) {
+    int shift = (7 - i) * 8;
+    key |= uint64_t(v[i+offset].u) << shift;
+  }
+  auto it = hash_matrix_.find(key);
+  if (it != hash_matrix_.end()) {
+    return it->second.prob;
+  } else {
+    return 0.0;
+  }
+}
+
+double TransitionMatrix::loglikelihood_path(const std::vector<Frame>& v) const {
+  double ll = 0.0;
+  uint64_t key = 0ULL;
+  for (size_t i=0; i<=ord_; ++i) {
+    int shift = (7 - i) * 8;
+    key |= uint64_t(v[i].u) << shift;
+  }
+  auto it = hash_matrix_.find(key);
+  if (it != hash_matrix_.end()) {
+    ll = it->second.prob;
+  }
+
+  int shift = (7 - ord_) * 8;
+  for (size_t j=ord_+1; j<v.size(); ++j) {
+    key <<= 8;
+    key |= uint64_t(v[j].u) << shift;
+  }
+  it = hash_matrix_.find(key);
+  if (it != hash_matrix_.end()) {
+    ll += it->second.prob;
+  }
+
+  return ll;
 }
 
 double TransitionMatrix::log_probability(uint64_t packed_path) const{
@@ -180,22 +374,8 @@ void TransitionMatrix::build_matrix(size_t path_size) {
   counted_ = true;
 }
 
-double TransitionMatrix::compute_transition_probability(size_t msize=1'000'000) {
-  if (prob_computed_) {
-    return bayesian_sc_;
-  }
+double TransitionMatrix::compute_transition_probability() {
   if (hash_matrix_.empty()) {
-    return 0.0;
-  }
-
-  if (ord_ == 0) {
-    uint64_t total = 0;
-    for (auto& pair: hash_matrix_) {
-      total += pair.second.count;
-    }
-    for (auto it=hash_matrix_.begin(); it != hash_matrix_.end(); ++it) {
-      it.value().prob = static_cast<double>(it->second.count) / static_cast<double>(total);
-    }
     return 0.0;
   }
 
@@ -243,7 +423,8 @@ double TransitionMatrix::compute_transition_probability(size_t msize=1'000'000) 
   };
 
   // --- Strategy: Chunk if the size of hash_matrix_ is large
-  const bool use_chunking = hash_matrix_.size() > msize;
+  // const bool use_chunking = hash_matrix_.size() > msize;
+  const bool use_chunking = false;
   const size_t end_chunk = use_chunking ? 16 : 1;
 
   std::vector<Entry> batch;
@@ -339,26 +520,38 @@ bool TransitionMatrix::load_tmat_binary(const std::string &path) {
 
 // 2. Debug Export: Counts
 std::vector<std::pair<std::vector<int>, uint64_t>>
-TransitionMatrix::get_transition_counts(
-    const tsl::robin_map<uint64_t, CountProb> &table, size_t key_len) {
+TransitionMatrix::get_transition_counts() {
   std::vector<std::pair<std::vector<int>, uint64_t>> result;
-  result.reserve(table.size());
+  result.reserve(hash_matrix_.size());
 
-  for (const auto &[key, val] : table) {
-    result.emplace_back(unpack_vector(key, key_len), val.count);
+  for (const auto &[key, val] : hash_matrix_) {
+    result.emplace_back(unpack_vector(key, ord_+1), val.count);
   }
   return result;
 }
 
 // 3. Debug Export: Probabilities
 std::vector<std::pair<std::vector<int>, double>>
-TransitionMatrix::get_transition_probs(
-    const tsl::robin_map<uint64_t, CountProb> &table, size_t key_len) {
+TransitionMatrix::get_transition_probs() {
   std::vector<std::pair<std::vector<int>, double>> result;
-  result.reserve(table.size());
+  result.reserve(hash_matrix_.size());
 
-  for (const auto &[key, val] : table) {
-    result.emplace_back(unpack_vector(key, key_len), val.prob);
+  for (const auto &[key, val] : hash_matrix_) {
+    result.emplace_back(unpack_vector(key, ord_+1), val.prob);
+  }
+  return result;
+}
+
+std::vector<std::pair<std::vector<int>, std::pair<uint64_t, double>>>
+TransitionMatrix::get_table(size_t max_element) {
+  std::vector<std::pair<std::vector<int>, std::pair<uint64_t, double>>> result;
+  result.reserve(hash_matrix_.size());
+
+  size_t c = 0;
+  for (const auto &[key, val] : hash_matrix_) {
+    if (c > max_element) break;
+    result.emplace_back(unpack_vector(key, ord_+1), std::make_pair(val.count, val.prob));
+    ++c;
   }
   return result;
 }
