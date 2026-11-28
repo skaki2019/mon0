@@ -48,7 +48,7 @@ NB_MODULE(_impl, m) {
           [](CSRDataset *o, PyObject *po) noexcept { o->set_self_py(po); }))
       // Constructors
       .def(nb::init<const std::vector<std::vector<int>> &, int, int>(),
-           nb::arg("edge_list"), nb::arg("n_nodes"), nb::arg("delta")=1,
+           nb::arg("edge_list"), nb::arg("n_nodes"), nb::arg("delta"),
            "Construct from list of [u, v, t] edges")
       // Accessors
       .def("num_nodes", &CSRDataset::num_nodes)
