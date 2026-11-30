@@ -21,31 +21,32 @@ execute_process(
 find_package(nanobind CONFIG REQUIRED)
 find_package(Eigen3 REQUIRED NO_MODULE)
 find_package(nlohmann_json CONFIG REQUIRED)
+find_package(unordered_dense CONFIG REQUIRED)
 # find_package(OpenMP REQUIRED)
 
 # --- tsl-robin-map (header-only, may lack CMake config in conda) ---
-find_package(tsl_robin_map CONFIG QUIET)
-if(NOT tsl_robin_map_FOUND)
-    # Try conda's include directory directly
-    if(DEFINED ENV{CONDA_PREFIX} AND EXISTS "$ENV{CONDA_PREFIX}/include/tsl/robin_map.h")
-        message(STATUS "Using tsl-robin-map from conda: $ENV{CONDA_PREFIX}/include")
-        add_library(tsl_robin_map INTERFACE IMPORTED)
-        target_include_directories(tsl_robin_map INTERFACE $ENV{CONDA_PREFIX}/include)
-        # Create the expected target alias for consistency
-        if(NOT TARGET tsl::robin_map)
-            add_library(tsl::robin_map ALIAS tsl_robin_map)
-        endif()
-    # else()
-    #     # Fallback to FetchContent for CI/CD
-    #     message(STATUS "tsl-robin-map not found, fetching from GitHub...")
-    #     include(FetchContent)
-    #     FetchContent_Declare(tsl_robin_map
-    #         GIT_REPOSITORY https://github.com/Tessil/robin-map.git
-    #         GIT_TAG        v1.3.0
-    #     )
-    #     FetchContent_MakeAvailable(tsl_robin_map)
-    endif()
-endif()
+# find_package(tsl_robin_map CONFIG QUIET)
+# if(NOT tsl_robin_map_FOUND)
+#     # Try conda's include directory directly
+#     if(DEFINED ENV{CONDA_PREFIX} AND EXISTS "$ENV{CONDA_PREFIX}/include/tsl/robin_map.h")
+#         message(STATUS "Using tsl-robin-map from conda: $ENV{CONDA_PREFIX}/include")
+#         add_library(tsl_robin_map INTERFACE IMPORTED)
+#         target_include_directories(tsl_robin_map INTERFACE $ENV{CONDA_PREFIX}/include)
+#         # Create the expected target alias for consistency
+#         if(NOT TARGET tsl::robin_map)
+#             add_library(tsl::robin_map ALIAS tsl_robin_map)
+#         endif()
+#     # else()
+#     #     # Fallback to FetchContent for CI/CD
+#     #     message(STATUS "tsl-robin-map not found, fetching from GitHub...")
+#     #     include(FetchContent)
+#     #     FetchContent_Declare(tsl_robin_map
+#     #         GIT_REPOSITORY https://github.com/Tessil/robin-map.git
+#     #         GIT_TAG        v1.3.0
+#     #     )
+#     #     FetchContent_MakeAvailable(tsl_robin_map)
+#     endif()
+# endif()
 
 # Create the nanobind extension module
 nanobind_add_module(
@@ -66,7 +67,15 @@ nanobind_add_module(
 # target_link_libraries(_impl PRIVATE 
 #     Eigen3::Eigen
 # )
-target_link_libraries(_impl PRIVATE Eigen3::Eigen nlohmann_json::nlohmann_json tsl::robin_map)
+# target_link_libraries(_impl PRIVATE Eigen3::Eigen nlohmann_json::nlohmann_json tsl::robin_map)
+target_link_libraries(
+  _impl
+  PRIVATE
+  Eigen3::Eigen
+  nlohmann_json::nlohmann_json
+  unordered_dense::unordered_dense
+  # tsl::robin_map
+)
 # Install the compiled library into the Python package directory
 # install(TARGETS _impl LIBRARY DESTINATION ${SKBUILD_PROJECT_NAME})
 

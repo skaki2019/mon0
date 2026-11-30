@@ -90,6 +90,7 @@ NB_MODULE(_impl, m) {
                   nb::arg("path"))
       .def("get_transition_counts",&TransitionMatrix::get_transition_counts)
       .def("get_transition_probs",&TransitionMatrix::get_transition_probs)
+      .def("size_transition", [](const TransitionMatrix& self) { return self.hash_matrix_.size();})
       .def("get_table", &TransitionMatrix::get_table, nb::arg("max_element")=10);
 
   nb::class_<MultiOrderNetwork>(

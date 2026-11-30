@@ -63,17 +63,28 @@ void TransitionMatrix0::counts(const std::vector<Frame>& v){
 }
 
 double TransitionMatrix0::compute_logprob(){
-  uint64_t total = std::accumulate(nodes_counts_.begin(), nodes_counts_.end(), 0);
-  double log_ml = 0.0;
+  uint64_t total = std::accumulate(nodes_counts_.begin(), nodes_counts_.end(), uint64_t{0});
+  const double alpha = 1.0;                      // concentration per category
+  const double s     = static_cast<double>(n_nodes_);
+  const double lg_a  = std::lgamma(alpha);
+  double log_ml = std::lgamma(alpha * s) - std::lgamma(alpha * s + static_cast<double>(total));
   double inv_total = 1.0 / static_cast<double>(total);
-  for (size_t i=0; i<nodes_counts_.size(); ++i) {
-    if (nodes_counts_[i] > 0) {
-      nodes_log_prob_[i] = std::log(static_cast<double>(nodes_counts_[i])*inv_total);
-      log_ml += std::lgamma(static_cast<double>(nodes_counts_[i] + 1)) 
-            + std::lgamma(static_cast<double>(n_nodes_)) 
-            - std::lgamma(static_cast<double>(total + n_nodes_));
+  size_t i=0;
+  for (uint64_t c: nodes_counts_) {
+    if (c > 0) {
+      nodes_log_prob_[i] = std::log(static_cast<double>(c)*inv_total);
+      log_ml += std::lgamma(alpha + static_cast<double>(c)) - lg_a;
     }
+    ++i;
   }
+  // for (size_t i=0; i<nodes_counts_.size(); ++i) {
+  //   if (nodes_counts_[i] > 0) {
+      
+  //     log_ml += std::lgamma(static_cast<double>(nodes_counts_[i] + 1)) 
+  //           + std::lgamma(static_cast<double>(n_nodes_)) 
+  //           - std::lgamma(static_cast<double>(total + n_nodes_));
+  //   }
+  // }
   bayesian_sc_ = log_ml;
   prob_computed_ = true;
   return log_ml;
@@ -200,19 +211,22 @@ void TransitionMatrix0::build_matrix(size_t path_size) {
 void TransitionMatrix::counts(uint64_t packed_path) {
   uint64_t key = packed_path & transition_mask_;
   auto [it, inserted] = hash_matrix_.try_emplace(key, CountProb{});
-  ++(it.value().count);
+  // ++(it.value().count);
+  ++(it->second.count);
 }
 
 void TransitionMatrix::counts_n(uint64_t packed_path, size_t n) {
   uint64_t key = packed_path & transition_mask_;
   auto [it, inserted] = hash_matrix_.try_emplace(key, CountProb{});
-  it.value().count += n;
+  // it.value().count += n;
+  it->second.count += n;
 } 
 
 void TransitionMatrix::counts(uint64_t packed_path, size_t offset) {
   uint64_t key = (packed_path << 8*offset) & transition_mask_;
   auto [it, inserted] = hash_matrix_.try_emplace(key, CountProb{});
-  ++(it.value().count);
+  // ++(it.value().count);
+  ++(it->second.count);
 }
 
 void TransitionMatrix::counts_path(uint64_t packed_path, size_t path_size) {
@@ -221,31 +235,34 @@ void TransitionMatrix::counts_path(uint64_t packed_path, size_t path_size) {
   }
 }
 
-void TransitionMatrix::counts(std::vector<Frame>& v, size_t offset=0){
+void TransitionMatrix::counts(std::vector<Frame>& v, size_t offset){
   uint64_t key = 0ULL;
   for (size_t i=0; i<=ord_; ++i) {
-    int shift = (8 - 1 - i) * 8;
+    int shift = (7 - i) * 8;
     key |= uint64_t(v[i+offset].u) << shift;
   }
   auto [it, inserted] = hash_matrix_.try_emplace(key, CountProb{});
-  ++(it.value().count);
+  // ++(it.value().count);
+  ++(it->second.count);
 }
 void TransitionMatrix::counts_path(std::vector<Frame>& v){
   uint64_t key = 0ULL;
   for (size_t i=0; i<=ord_; ++i) {
-    int shift = (8 - 1 - i) * 8;
+    int shift = (7 - i) * 8;
     key |= uint64_t(v[i].u) << shift;
   }
   auto [it1, inserted1] = hash_matrix_.try_emplace(key, CountProb{});
-  ++(it1.value().count);
+  // ++(it1.value().count);
+  ++(it1->second.count);
 
-  int shift = (8 - 1 - ord_) * 8;
+  int shift = (7 - ord_) * 8;
   for (size_t j=ord_+1; j<v.size(); ++j) {
     key <<= 8;
     key |= uint64_t(v[j].u) << shift;
+    auto [it2, inserted2] = hash_matrix_.try_emplace(key, CountProb{});
+    // ++(it2.value().count);
+    ++(it2->second.count);
   }
-  auto [it2, inserted2] = hash_matrix_.try_emplace(key, CountProb{});
-  ++(it2.value().count);
 }
 
 double TransitionMatrix::loglikelihood(const std::vector<Frame>& v, size_t offset) const{
@@ -379,7 +396,7 @@ double TransitionMatrix::compute_transition_probability() {
     return 0.0;
   }
 
-  double log_ml = 0.0;
+  double log_ev = 0.0;
   auto process_batch = [&](std::vector<Entry> &batch) {
     if (batch.empty())
       return;
@@ -395,25 +412,28 @@ double TransitionMatrix::compute_transition_probability() {
     while (i < n) {
       size_t j = i;
       uint64_t current_hnode = batch[i].key & hnode_mask_;
-      uint64_t total = 0;
-      size_t num_nodes = 0;
+      uint64_t N = 0;
+      size_t num_successors = 0;
+      const double alpha = 1.0;
+      const double lg_a = std::lgamma(alpha);
 
-      // --- Pass 1: Accumulate total for this prefix ---
+      // --- Pass 1: Accumulate N(total) for this prefix(a single history) ---
       while (j < n && (batch[j].key & hnode_mask_) == current_hnode) {
-        total += batch[j].val_ptr->count;
-        ++num_nodes;
+        N += batch[j].val_ptr->count;
+        ++num_successors;
         ++j;
       }
+      double a_s = alpha * static_cast<double>(num_successors);
 
       // --- Pass 2: Normalize and write back ---
-      if (total > 0) {
-        double inv_total = 1.0 / static_cast<double>(total);
+      if (N > 0) {
+        double inv_N = 1.0 / static_cast<double>(N);
+        // once per history
+        log_ev += std::lgamma(a_s) - std::lgamma(a_s + static_cast<double>(N));
         for (size_t k = i; k < j; ++k) {
           uint64_t c = batch[k].val_ptr->count;
-          log_ml += std::lgamma(static_cast<double>(c + 1)) 
-            + std::lgamma(static_cast<double>(num_nodes)) 
-            - std::lgamma(static_cast<double>(total + num_nodes));
-          batch[k].val_ptr->prob = log(static_cast<double>(c) * inv_total);
+          log_ev += std::lgamma(alpha + static_cast<double>(c)) - lg_a;
+          batch[k].val_ptr->prob = log(static_cast<double>(c) * inv_N);
         }
       }
 
@@ -445,9 +465,9 @@ double TransitionMatrix::compute_transition_probability() {
     batch.clear();
   }
 
-  bayesian_sc_ = log_ml;
+  bayesian_sc_ = log_ev;
   prob_computed_ = true;
-  return log_ml;
+  return log_ev;
 }
 
 bool TransitionMatrix::save_tmat_binary(const std::string &path) {

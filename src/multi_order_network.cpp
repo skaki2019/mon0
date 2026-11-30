@@ -26,6 +26,8 @@ namespace nb = nanobind;
 
 size_t MultiOrderNetwork::count_once(size_t path_size, size_t order) {
   max_order_ = order;
+  matrix0_->clear();
+  matrices_.clear();
   matrices_.reserve(order);
   for (int k = 1; k <= order; ++k) {
       matrices_.emplace_back(new TransitionMatrix(dataset_, k));
@@ -70,11 +72,15 @@ size_t MultiOrderNetwork::count_once(size_t path_size, size_t order) {
         }
       }
     }
-    if (counter % 100'000 == 1) {
-      std::cout << counter << std::endl;
-    }
+    // if (counter % 100'000 == 1) {
+    //   std::cout << counter << std::endl;
+    // }
+    // std::cout << counter << ": ";
+    // print_stack(stack);
     ++counter;
-    
+    if (stack.size() > 100) {
+      return 2;
+    }
     // packed_stack = pack_fstack(stack);
     // ++nodes_counts_[stack[0].u];
     // ++(matrix0_->nodes_counts_[stack[0].u]);

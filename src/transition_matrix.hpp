@@ -6,7 +6,8 @@
 #include <nanobind/intrusive/counter.h>
 #include <nanobind/intrusive/ref.h>
 
-#include <tsl/robin_map.h>
+// #include <tsl/robin_map.h>
+#include <ankerl/unordered_dense.h>
 #include <Eigen/SparseCore>
 #include <Eigen/Sparse>
 
@@ -90,11 +91,11 @@ public:
   }
 
   void counts(uint64_t packed_path);
-  void counts(uint64_t packed_path, size_t offset);
+  void counts(uint64_t packed_path, size_t offset=0);
   void counts_path(uint64_t, size_t);
   void counts_n(uint64_t packed_path, size_t n);
   
-  void counts(std::vector<Frame>& v, size_t offset);
+  void counts(std::vector<Frame>& v, size_t offset=0);
   void counts_path(std::vector<Frame>&);
 
   double loglikelihood(const std::vector<Frame>& v, size_t offset=0) const;
@@ -124,7 +125,8 @@ get_table(size_t max_element=10);
   nb::ref<CSRDataset> dataset_;
   int ord_;
   int n_nodes_;
-  tsl::robin_map<uint64_t, CountProb> hash_matrix_;
+  // tsl::robin_map<uint64_t, CountProb, BetterHash> hash_matrix_;
+  ankerl::unordered_dense::map<uint64_t, CountProb> hash_matrix_;
   uint64_t transition_mask_, hnode_mask_;
   bool counted_, prob_computed_;
   double bayesian_sc_;

@@ -23,6 +23,14 @@ std::vector<int> to_vector(const std::vector<Frame>& vf) {
     }
     return v;
 }
+
+void print_stack(const std::vector<Frame>& v) {
+    for (auto& x: v) {
+        std::cout << x.u << ",";
+    }
+    std::cout << std::endl;
+}
+
 void print_packed_be(uint64_t packed) {
     for (size_t i = 0; i < 8; ++i) {
         std::cout << static_cast<int>((packed >> ((7 - i) * 8)) & 0xFF) << ",";
