@@ -85,6 +85,7 @@ NB_MODULE(_impl, m) {
       .def("build_matrix", &TransitionMatrix::build_matrix)
       .def("compute_transition_probability",
            &TransitionMatrix::compute_transition_probability)
+      .def("total_counts", &TransitionMatrix::total_counts)
       .def("save_tmat_binary", &TransitionMatrix::save_tmat_binary, nb::arg("path"))
       .def("load_tmat_binary", &TransitionMatrix::load_tmat_binary,
                   nb::arg("path"))

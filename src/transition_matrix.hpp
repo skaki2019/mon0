@@ -50,11 +50,12 @@ public:
       counted_(false), prob_computed_(false),
       bayesian_sc_(0.0) {
   }
-
+  
   void clear();
   void build_matrix0();
   void build_matrix(size_t);
   void counts(const std::vector<Frame>&);
+  void counts_n(uint64_t packed_path, size_t n);
   double loglikelihood(const std::vector<Frame>&) const;
   double compute_logprob();
   double compute_bayesian_sc();
@@ -102,6 +103,8 @@ public:
   double loglikelihood_path(const std::vector<Frame>& v) const;
   double log_probability(uint64_t hnode) const;
   double log_probability(uint64_t hnode, size_t offset) const;
+
+  size_t total_counts();
 
   void build_matrix(size_t);
   double compute_transition_probability();

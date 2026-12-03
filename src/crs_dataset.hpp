@@ -20,7 +20,7 @@
 
 
 namespace nb = nanobind;
-using SparseMatrixCSR = Eigen::SparseMatrix<double, Eigen::ColMajor>;
+using SpMatR = Eigen::SparseMatrix<double, Eigen::ColMajor>;
 
 namespace {
 struct Edge {
@@ -54,5 +54,5 @@ public:
   void build_csr(std::vector<Edge> &&edges);
   std::vector<std::vector<int>> generate_paths(size_t, size_t);
 
-  SparseMatrixCSR A_csr;
+  SpMatR A_csr;
 };

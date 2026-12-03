@@ -125,8 +125,20 @@ double MultiOrderNetwork::compute_score(){
 
 double MultiOrderNetwork::sweep(){
   size_t current_order = matrices_.size();
-  std::cout << "Current Order: " << current_order << std::endl;
-  if (current_order < 2) {
+  // std::cout << "Current Order: " << current_order << std::endl;
+  if (current_order == 1) {
+    for (auto& [k, v]: matrices_[0]->hash_matrix_) {
+      matrix0_->counts_n(k,v.count);
+    }
+    double sc1 = matrix0_->compute_logprob();
+    // matrices_.pop_back();
+    // bayesian_sc.pop_back();
+    // bayesian_sc[0] = sc1;
+    std::cout << 0 << ": " << sc1 << std::endl;
+    return sc1;
+  }
+
+  if (current_order < 1) {
     std::cout << "Current Order is 1" << std::endl;
     return 0.0;
   }
@@ -140,6 +152,7 @@ double MultiOrderNetwork::sweep(){
   bayesian_sc[current_order-1] = sc1;
 
   double sc = std::accumulate(bayesian_sc.begin(), bayesian_sc.end(), 0.0);
+  std::cout << current_order-1 << ": " << sc << std::endl;
   return sc;
 }
 
@@ -314,41 +327,37 @@ double MultiOrderNetwork::compute_loglikelihood(size_t path_size) {
 }
 
 void MultiOrderNetwork::degrees_of_freedom(int order) {
+  dof.clear();
+  dof_acc.clear();
   dof.resize(order+1);
+  dof_acc.resize(order+1);
   std::fill(dof.begin(), dof.end(), 0.0);
+  std::fill(dof_acc.begin(), dof_acc.end(), 0.0);
 
   dof[0] = static_cast<double>(dataset_->num_nodes()-1);
-  SparseMatrixCSR Ak(dataset_->A_csr);
-  for (size_t k=1; k<=order; ++k) {
-    const double* values = Ak.valuePtr();
-    int nnz = Ak.nonZeros();
-    
-    // std::accumulate is often optimized by compilers into SIMD instructions
-    double dof1 = std::accumulate(values, values + nnz, 0.0);
+  SpMatR A(dataset_->A_csr);
+  A.makeCompressed();
+  A.coeffs().setOnes();
 
-    int cols = Ak.cols();
-    std::vector<int> nnz_per_col(cols, 0);
 
-    const int* outer_idx = Ak.outerIndexPtr();
+  SpMatR Ak = A;
+  for (int k = 1; k <= order; ++k) {
+    Ak.makeCompressed();
+    const double paths = std::accumulate(Ak.valuePtr(), Ak.valuePtr() + Ak.nonZeros(), 0.0);
+    const int* p = Ak.outerIndexPtr();
+    uint64_t nonzero_rows = 0;
+    for (Eigen::Index i = 0; i < Ak.rows(); ++i) nonzero_rows += uint64_t(p[i + 1] > p[i]);
+    dof[k] = paths - static_cast<double>(nonzero_rows);
 
-    // Use std::transform to calculate differences efficiently
-    std::transform(
-        outer_idx, outer_idx + cols,      // Input start: ptr[0] to ptr[cols-1]
-        outer_idx + 1,                    // Input next: ptr[1] to ptr[cols]
-        nnz_per_col.begin(),              // Output start
-        std::minus<int>()                 // Operation: ptr[i+1] - ptr[i]
-    );
-
-    int nnz_row =  std::count_if(nnz_per_col.begin(), nnz_per_col.end(), [](int val) {
-        return val > 1; });
-    
-    dof[k] = dof1 - static_cast<double>(nnz_row);
-
-    if (k != order) {
-      Ak = Ak * dataset_->A_csr;
-    }
+    // long long free_params = 0;
+    // for (Eigen::Index i = 0; i < Ak.rows(); ++i) {
+    //   const int r = p[i + 1] - p[i];   // nnz in row i
+    //   if (r > 0) free_params += r - 1;
+    // }
+    // dof[k] = static_cast<double>(free_params);
+    if (k < order) Ak = Ak * A;
   }
-  
+
   std::partial_sum(dof.begin(), dof.end(), dof_acc.begin());
 
 }

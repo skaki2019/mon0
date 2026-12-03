@@ -62,6 +62,12 @@ void TransitionMatrix0::counts(const std::vector<Frame>& v){
   ++(nodes_counts_[v[0].u]);
 }
 
+void TransitionMatrix0::counts_n(uint64_t packed_path, size_t n) {
+  uint64_t key = packed_path >> 8*7;
+  nodes_counts_[key]+= n;
+}
+
+
 double TransitionMatrix0::compute_logprob(){
   uint64_t total = std::accumulate(nodes_counts_.begin(), nodes_counts_.end(), uint64_t{0});
   const double alpha = 1.0;                      // concentration per category
@@ -265,6 +271,13 @@ void TransitionMatrix::counts_path(std::vector<Frame>& v){
   }
 }
 
+size_t TransitionMatrix::total_counts() {
+  size_t c=0ULL;
+  for (auto& [k,v]: hash_matrix_) {
+    c += v.count;
+  }
+  return c;
+}
 double TransitionMatrix::loglikelihood(const std::vector<Frame>& v, size_t offset) const{
   uint64_t key = 0ULL;
   for (size_t i=0; i<=ord_; ++i) {
